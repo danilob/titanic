@@ -104,8 +104,8 @@ X_test= criar_features(X_test)
 
 #%% Selecionar as features
 
-features = ['Pclass',  'Age', 'SibSp','Title',
-       'Parch',  'Fare', 'mulher', 'porto', 'crianca', 'idoso']
+features = ['Pclass',  'Age', "FamilySize",'Title',
+         'Fare', 'mulher', 'porto', 'crianca', 'idoso']
 
 X_train = X_train[features]
 X_test = X_test[features]
@@ -151,7 +151,7 @@ table = pd.pivot_table(train, index = [ 'Survived'], columns=['Embarked'], value
 from sklearn.preprocessing import OneHotEncoder
 
 # Exemplo separando numéricas e categóricas
-num_features = ["Age", "Fare", "Parch","crianca", "idoso", "mulher", "SibSp", ]
+num_features = ["Age", "Fare", "FamilySize","crianca", "idoso", "mulher", ]
 cat_features = ["Pclass", "porto", "Title"]
 
 preprocessor = ColumnTransformer(
