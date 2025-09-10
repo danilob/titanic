@@ -1,0 +1,373 @@
+# -*- coding: utf-8 -*-
+
+import pandas as pd
+import numpy as np
+
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import cross_val_score
+from sklearn.metrics import confusion_matrix
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from skopt import gp_minimize
+
+pd.set_option('future.no_silent_downcasting', True)
+
+
+#baseline 76%
+
+#%% Abrir o dataset de treino e teste
+
+train = pd.read_csv("train.csv")
+test = pd.read_csv("test.csv")
+
+#%% pré-processamento dos dados
+
+# descrição estatistica das features numericas
+est = train.describe()
+
+print(train.info())
+
+print(train.isnull().sum())
+
+print(test.isnull().sum())
+
+#mapear as colunas
+col = pd.Series(list(train.columns))
+
+X_train = train.drop(['PassengerId','Survived'], axis = 1)
+
+X_test = test.drop(['PassengerId'], axis = 1)
+
+
+#%% Criar features
+
+def criar_features(X):
+    subs = {'female': 1, 'male': 0}
+    
+    treatment = {}
+    
+    X['mulher'] = X['Sex'].replace(subs).infer_objects(copy=False)
+    
+    X['Fare'] = X['Fare'].fillna(X['Fare'].mean())
+    
+    X['Age'] = X['Age'].fillna(X['Age'].mean())
+    
+    X['Embarked'] = X['Embarked'].fillna('S')
+    
+    subs = {'S': 1, 'C': 2, 'Q': 3}
+    X['porto'] = X['Embarked'].replace(subs).infer_objects(copy=False)
+    
+    X['crianca'] = np.where(X['Age']< 10, 1, 0)
+    
+    X['jovem'] = np.where((X['Age']> 10) & (X['Age']< 30), 1, 0)
+    
+    X['meiaidade'] = np.where((X['Age']>= 30) & (X['Age']<= 65), 1, 0)
+    
+    X['idoso'] = np.where(X['Age']> 65, 1, 0)
+    
+    X["Title"] = X["Name"].str.extract(r",\s*([^\.]+)\.")  # pega texto entre vírgula e ponto
+    # Exemplo de mapeamento (reduzindo títulos raros a grupos)
+    title_mapping = {
+        "Mr": "Mr",
+        "Mrs": "Mrs",
+        "Miss": "Miss",
+        "Master": "Master",
+        "Dr": "Rare",
+        "Don": "Rare",
+        "Dona": "Rare",
+        "Rev": "Rare",
+        "Col": "Rare",
+        "Major": "Rare",
+        "Mlle": "Miss",
+        "Ms": "Ms",
+        "Lady": "Rare",
+        "Countess": "Rare",
+        "Capt": "Rare",
+        "Jonkheer": "Rare",
+        "Sir": "Rare"
+    }
+    # X["Deck"] = X["Cabin"].astype(str).str[0]
+    # X.loc[X["Cabin"].isna(), "Deck"] = "M"
+    X["FamilySize"] = X["SibSp"] + X["Parch"] + 1
+    # X["IsAlone"] = (X["FamilySize"] == 1).astype(int)
+    
+    X["Title"] = X["Title"].str.strip()
+    X["Title"] = X["Title"].map(title_mapping).fillna("Rare")
+    
+
+    
+    return X
+
+
+X_train = criar_features(X_train)
+X_test= criar_features(X_test)
+
+#%% Selecionar as features
+
+features = ['Pclass',  'Age', 'SibSp','Title',
+       'Parch',  'Fare', 'mulher', 'porto', 'crianca', 'idoso']
+
+X_train = X_train[features]
+X_test = X_test[features]
+
+# X_test = X_test.reindex(columns=X_train.columns, fill_value=0)
+#X_train = X_train.reindex(columns=X_test.columns, fill_value=0)
+
+y_train = train['Survived']
+
+
+#%% Visualização
+
+import matplotlib.pyplot as plt
+
+# for i in X_train.columns:
+#     plt.hist(X_train[i])
+#     plt.title(i)
+#     plt.show()
+    
+#%% Groupby
+type(train)
+gp = train.groupby(['Survived']).count()
+
+#%% Pivot_table
+
+table = pd.pivot_table(train, index = [ 'Survived'], columns=['Embarked'], values='PassengerId', aggfunc ='count')
+
+
+#%% Padronização das variaveis
+
+# scaler = StandardScaler() #media 0 e desvio padrão 1
+
+# num_cols = X_train.select_dtypes(include=["int64", "float64"]).columns
+
+# print(num_cols)
+
+# X_train[num_cols] = scaler.fit_transform(X_train[num_cols])
+# X_test[num_cols]= scaler.transform(X_test[num_cols])
+
+
+
+
+from sklearn.preprocessing import OneHotEncoder
+
+# Exemplo separando numéricas e categóricas
+num_features = ["Age", "Fare", "Parch","crianca", "idoso", "mulher", "SibSp", ]
+cat_features = ["Pclass", "porto", "Title"]
+
+preprocessor = ColumnTransformer(
+    transformers=[
+        ("num", StandardScaler(), num_features),
+        ("cat", OneHotEncoder(handle_unknown="ignore"), cat_features)
+    ]
+)
+
+X_train = preprocessor.fit_transform(X_train[num_features + cat_features])
+X_test = preprocessor.fit_transform(X_test[num_features + cat_features])
+
+
+
+#%% Modelo e validação cruzada
+
+#Logistic Regression
+model_lr = LogisticRegression(random_state=0, max_iter=1000)
+
+score = cross_val_score(model_lr, X_train, y_train, cv=10)
+
+print("Logistic", score)
+
+#%% Naive Bayes para classificação
+
+from sklearn.naive_bayes import GaussianNB
+
+model_nb = GaussianNB()
+
+score = cross_val_score(model_nb, X_train, y_train, cv=10) 
+print("Naive Bayes",np.mean(score))
+
+
+
+
+#%% KNN para classificação
+from sklearn.neighbors import KNeighborsClassifier
+
+model_knn = KNeighborsClassifier(n_neighbors= 5, p = 2)
+
+score = cross_val_score(model_knn, X_train, y_train, cv = 10)
+
+print("KNN", np.mean(score))
+
+
+
+
+#%% SVM para classificação
+from sklearn.svm import SVC
+
+model_svc = SVC(C = 3, kernel = 'rbf', degree = 2, gamma = 0.1)
+
+score = cross_val_score(model_svc, X_train, y_train, cv = 10)
+
+print("SVC", np.mean(score))
+
+# def treinar_modelo_svc(parametros):
+  
+#   model_rf = SVC(C = parametros[0], kernel = parametros[1], degree = parametros[2], gamma = parametros[3])
+  
+#   score = cross_val_score(model_rf, X_train, y_train, cv = 10)
+  
+#   mean_score = np.mean(score)
+  
+#   print(np.mean(score))
+
+#   return -mean_score
+
+# parametros = [(1, 5),
+#               ('rbf', 'poly', 'sigmoid', 'linear'), 
+#               (2,6), 
+#               (0.1, 0.8)]
+
+
+# otimos = gp_minimize(treinar_modelo_svc, parametros, random_state = 0, verbose = 1, n_calls = 30, n_random_starts = 10  )
+# print(otimos.fun, otimos.x)
+
+#%% Decision Tree
+
+from sklearn.tree import DecisionTreeClassifier
+
+model_dt = DecisionTreeClassifier(criterion = 'entropy', max_depth = 3, min_samples_split = 2, min_samples_leaf = 1, random_state = 0)
+
+score = cross_val_score(model_dt, X_train, y_train, cv = 10)
+
+print("DecisionTreeClassifier", np.mean(score))
+
+
+#%% Random Forest
+
+from sklearn.ensemble import RandomForestClassifier
+
+model_rf = RandomForestClassifier(criterion = 'entropy', n_estimators = 100, max_depth = 5, min_samples_split = 2, min_samples_leaf = 1, random_state = 0)
+
+score = cross_val_score(model_rf, X_train, y_train, cv = 10)
+
+print("RandomForestClassifier",np.mean(score))
+
+# #%% Otimização de hiperparametros
+
+
+
+# def treinar_modelo_forest(parametros):
+  
+#   model_rf = RandomForestClassifier(criterion = parametros[0], n_estimators = parametros[1], max_depth = parametros[2], 
+#                                     min_samples_split = parametros[3], min_samples_leaf = parametros[4], random_state = 0, n_jobs = -1 )
+  
+#   score = cross_val_score(model_rf, X_train, y_train, cv = 10)
+  
+#   mean_score = np.mean(score)
+  
+#   print(np.mean(score))
+
+#   return -mean_score
+
+# parametros = [('entropy', 'gini'), 
+#               (100, 1000), 
+#               (3, 20),
+#               (2, 10),
+#               (1, 10)]
+
+
+# #otimos = gp_minimize(treinar_modelo, parametros, random_state = 0, verbose = 1, n_calls = 30, n_random_starts = 10  )
+
+
+# #print(otimos.fun, otimos.x)
+
+#%% Ensanble model (Voting)
+from sklearn.ensemble import VotingClassifier
+
+model_voting = VotingClassifier(estimators = [('LR', model_lr), ('DT', model_dt), ('SVC', model_svc), ('RF', model_rf)], voting = 'hard')
+
+model_voting.fit(X_train, y_train)
+
+score = cross_val_score(model_voting, X_train, y_train, cv = 10)
+
+print("Voting", np.mean(score))
+
+
+#%% modelo final
+
+model_voting.fit(X_train, y_train)
+
+y_pred = model_voting.predict(X_train)
+
+
+score = model_voting.score(X_train, y_train)
+print(score)
+mc = confusion_matrix(y_train, y_pred)
+
+#%% predição nos dados de teste
+
+y_pred =model_voting.predict(X_test)
+
+submission = pd.DataFrame(test['PassengerId'])
+
+submission['Survived'] = y_pred
+
+submission.to_csv('submission_voting.csv', index=False)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
