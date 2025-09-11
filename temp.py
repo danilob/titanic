@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import warnings
 
 import pandas as pd
 import numpy as np
@@ -177,9 +178,10 @@ print("Logistic", np.mean(score1))
 
 def treinar_modelo_lr(parametros):
   try:
+      
       model_rf = LogisticRegression(C = parametros[0], penalty = parametros[1], solver = parametros[2], max_iter = 1000)
       
-      score = cross_val_score(model_rf, X_train, y_train, cv = 10)
+      score = cross_val_score(model_rf, X_train, y_train, cv = 10, error_score=np.nan)
       
       mean_score = np.mean(score)
     
@@ -188,9 +190,9 @@ def treinar_modelo_lr(parametros):
       print(f"[ERRO ignorado] {e} | Params: {parametros}")
       return 1e6
 
-parametros = [(1, 5),
-              ('l1', 'l2', 'elasticnet'), 
-              ('lbfgs', 'liblinear', 'newton-cg','saga')]
+parametros = [(0.01, 10),
+              ('l1', 'l2'), 
+              ('lbfgs', 'liblinear')]
 
 otimos = gp_minimize(treinar_modelo_lr, parametros, random_state = 0,  n_calls = 40, n_random_starts = 5  )
 # print(otimos.fun, otimos.x)
@@ -237,7 +239,7 @@ def treinar_modelo_svc(parametros):
   
   model_rf = SVC(C = parametros[0], kernel = 'rbf', degree = parametros[1], gamma = parametros[2])
   
-  score = cross_val_score(model_rf, X_train, y_train, cv = 10)
+  score = cross_val_score(model_rf, X_train, y_train, cv = 10, error_score=np.nan)
   
   mean_score = np.mean(score)
 
@@ -263,9 +265,35 @@ from sklearn.tree import DecisionTreeClassifier
 
 model_dt = DecisionTreeClassifier(criterion = 'entropy', max_depth = 3, min_samples_split = 2, min_samples_leaf = 1, random_state = 0)
 
+score1 = cross_val_score(model_dt, X_train, y_train, cv = 10)
+
+print("DecisionTreeClassifier", np.mean(score1))
+
+def treinar_modelo_dt(parametros):
+  
+  model_dt = DecisionTreeClassifier(criterion = parametros[0],  max_depth = parametros[1], 
+                                    min_samples_split = parametros[2], min_samples_leaf = parametros[3], random_state = 0 )
+  
+  score = cross_val_score(model_dt, X_train, y_train, cv = 10)
+  
+  mean_score = np.mean(score)
+  
+
+  return -mean_score
+
+parametros = [('entropy', 'gini'), 
+              (3, 20),
+              (2, 10),
+              (1, 10)]
+
+
+otimos = gp_minimize(treinar_modelo_dt, parametros, random_state = 0, n_calls = 30, n_random_starts = 10  )
+
+model_dt = DecisionTreeClassifier(criterion = otimos.x[0],  max_depth = otimos.x[1], min_samples_split = otimos.x[2], min_samples_leaf = otimos.x[3], random_state = 0)
+
 score = cross_val_score(model_dt, X_train, y_train, cv = 10)
 
-print("DecisionTreeClassifier", np.mean(score))
+print("DecisionTreeClassifier Otimo",np.mean(score), np.mean(score1))
 
 
 #%% Random Forest
@@ -274,43 +302,43 @@ from sklearn.ensemble import RandomForestClassifier
 
 model_rf = RandomForestClassifier(criterion = 'entropy', n_estimators = 100, max_depth = 5, min_samples_split = 2, min_samples_leaf = 1, random_state = 0)
 
-score = cross_val_score(model_rf, X_train, y_train, cv = 10)
+score1 = cross_val_score(model_rf, X_train, y_train, cv = 10)
 
 print("RandomForestClassifier",np.mean(score))
 
-# #%% Otimização de hiperparametros
 
-
-
-# def treinar_modelo_forest(parametros):
+def treinar_modelo_forest(parametros):
   
-#   model_rf = RandomForestClassifier(criterion = parametros[0], n_estimators = parametros[1], max_depth = parametros[2], 
-#                                     min_samples_split = parametros[3], min_samples_leaf = parametros[4], random_state = 0, n_jobs = -1 )
+  model_rf = RandomForestClassifier(criterion = parametros[0], n_estimators = parametros[1], max_depth = parametros[2], 
+                                    min_samples_split = parametros[3], min_samples_leaf = parametros[4], random_state = 0, n_jobs = -1 )
   
-#   score = cross_val_score(model_rf, X_train, y_train, cv = 10)
+  score = cross_val_score(model_rf, X_train, y_train, cv = 10)
   
-#   mean_score = np.mean(score)
+  mean_score = np.mean(score)
   
-#   print(np.mean(score))
 
-#   return -mean_score
+  return -mean_score
 
-# parametros = [('entropy', 'gini'), 
-#               (100, 1000), 
-#               (3, 20),
-#               (2, 10),
-#               (1, 10)]
-
-
-# #otimos = gp_minimize(treinar_modelo, parametros, random_state = 0, verbose = 1, n_calls = 30, n_random_starts = 10  )
+parametros = [('entropy', 'gini'), 
+              (100, 1000), 
+              (3, 20),
+              (2, 10),
+              (1, 10)]
 
 
+otimos = gp_minimize(treinar_modelo_forest, parametros, random_state = 0, n_calls = 30, n_random_starts = 10  )
+
+model_rf = RandomForestClassifier(criterion = otimos.x[0], n_estimators = otimos.x[1], max_depth = otimos.x[2], min_samples_split = otimos.x[3], min_samples_leaf = otimos.x[4], random_state = 0)
+
+score = cross_val_score(model_rf, X_train, y_train, cv = 10)
+
+print("RandomForestClassifier Otimo",np.mean(score), np.mean(score1))
 # #print(otimos.fun, otimos.x)
 
 #%% Ensanble model (Voting)
 from sklearn.ensemble import VotingClassifier
 
-model_voting = VotingClassifier(estimators = [('LR', model_lr), ('DT', model_dt), ('SVC', model_svc), ('RF', model_rf)], voting = 'hard')
+model_voting = VotingClassifier(estimators = [('LR', model_lr),('KNN', model_knn), ('DT', model_dt), ('SVC', model_svc), ('RF', model_rf)], voting = 'hard')
 
 model_voting.fit(X_train, y_train)
 
