@@ -60,11 +60,12 @@ def criar_features(X):
     
     X['crianca'] = np.where(X['Age']< 10, 1, 0)
     
-    X['jovem'] = np.where((X['Age']> 10) & (X['Age']< 30), 1, 0)
-    
-    X['meiaidade'] = np.where((X['Age']>= 30) & (X['Age']<= 65), 1, 0)
-    
     X['idoso'] = np.where(X['Age']> 65, 1, 0)
+    
+    X['expensive'] = np.where(X['Fare']> 10, 1, 0)
+    
+    X["Deck"] = X["Cabin"].apply(lambda x: x[0] if pd.notna(x) else "M")
+
     
     X["Title"] = X["Name"].str.extract(r",\s*([^\.]+)\.")  # pega texto entre vírgula e ponto
     # Exemplo de mapeamento (reduzindo títulos raros a grupos)
@@ -89,7 +90,7 @@ def criar_features(X):
     }
     # X["Deck"] = X["Cabin"].astype(str).str[0]
     # X.loc[X["Cabin"].isna(), "Deck"] = "M"
-    X["FamilySize"] = X["SibSp"] + X["Parch"] + 1
+    X["FamilySize"] = X["SibSp"] + X["Parch"]
     # X["IsAlone"] = (X["FamilySize"] == 1).astype(int)
     
     X["Title"] = X["Title"].str.strip()
@@ -106,7 +107,7 @@ X_test= criar_features(X_test)
 #%% Selecionar as features
 
 features = ['Pclass',  "FamilySize",'Title',
-         'Fare', 'mulher', 'porto', 'crianca', 'idoso']
+         'Fare', 'mulher', 'porto', 'crianca', 'idoso',  'expensive']
 
 X_train = X_train[features]
 X_test = X_test[features]
@@ -152,7 +153,7 @@ table = pd.pivot_table(train, index = [ 'Survived'], columns=['Embarked'], value
 from sklearn.preprocessing import OneHotEncoder
 
 # Exemplo separando numéricas e categóricas
-num_features = ["Fare", "FamilySize","porto","crianca", "idoso", "mulher", ]
+num_features = ["Fare", "FamilySize","porto","crianca", "idoso", "mulher", 'expensive']
 cat_features = ["Pclass",  "Title"]
 
 preprocessor = ColumnTransformer(
