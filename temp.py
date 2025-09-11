@@ -152,8 +152,8 @@ table = pd.pivot_table(train, index = [ 'Survived'], columns=['Embarked'], value
 from sklearn.preprocessing import OneHotEncoder
 
 # Exemplo separando numéricas e categóricas
-num_features = ["Fare", "FamilySize","crianca", "idoso", "mulher", ]
-cat_features = ["Pclass", "porto", "Title"]
+num_features = ["Fare", "FamilySize","porto","crianca", "idoso", "mulher", ]
+cat_features = ["Pclass",  "Title"]
 
 preprocessor = ColumnTransformer(
     transformers=[
