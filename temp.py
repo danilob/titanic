@@ -104,7 +104,7 @@ X_test= criar_features(X_test)
 
 #%% Selecionar as features
 
-features = ['Pclass',  'Age', "FamilySize",'Title',
+features = ['Pclass',  "FamilySize",'Title',
          'Fare', 'mulher', 'porto', 'crianca', 'idoso']
 
 X_train = X_train[features]
@@ -151,7 +151,7 @@ table = pd.pivot_table(train, index = [ 'Survived'], columns=['Embarked'], value
 from sklearn.preprocessing import OneHotEncoder
 
 # Exemplo separando numéricas e categóricas
-num_features = ["Age", "Fare", "FamilySize","crianca", "idoso", "mulher", ]
+num_features = ["Fare", "FamilySize","crianca", "idoso", "mulher", ]
 cat_features = ["Pclass", "porto", "Title"]
 
 preprocessor = ColumnTransformer(
@@ -171,10 +171,35 @@ X_test = preprocessor.fit_transform(X_test[num_features + cat_features])
 #Logistic Regression
 model_lr = LogisticRegression(random_state=0, max_iter=1000)
 
-score = cross_val_score(model_lr, X_train, y_train, cv=10)
+score1 = cross_val_score(model_lr, X_train, y_train, cv=10)
 
-print("Logistic", score)
+print("Logistic", np.mean(score1))
 
+def treinar_modelo_lr(parametros):
+  try:
+      model_rf = LogisticRegression(C = parametros[0], penalty = parametros[1], solver = parametros[2], max_iter = 1000)
+      
+      score = cross_val_score(model_rf, X_train, y_train, cv = 10)
+      
+      mean_score = np.mean(score)
+    
+      return -mean_score
+  except Exception as e:
+      print(f"[ERRO ignorado] {e} | Params: {parametros}")
+      return 1e6
+
+parametros = [(1, 5),
+              ('l1', 'l2', 'elasticnet'), 
+              ('lbfgs', 'liblinear', 'newton-cg','saga')]
+
+otimos = gp_minimize(treinar_modelo_lr, parametros, random_state = 0,  n_calls = 40, n_random_starts = 5  )
+# print(otimos.fun, otimos.x)
+
+model_lr = LogisticRegression(C = otimos.x[0], penalty = otimos.x[1], solver = otimos.x[2], max_iter = 1000)
+
+score = cross_val_score(model_lr, X_train, y_train, cv = 10)
+
+print("SVC Otimo", np.mean(score), "Anterior", np.mean(score1))
 #%% Naive Bayes para classificação
 
 from sklearn.naive_bayes import GaussianNB
@@ -208,26 +233,29 @@ score = cross_val_score(model_svc, X_train, y_train, cv = 10)
 
 print("SVC", np.mean(score))
 
-# def treinar_modelo_svc(parametros):
+def treinar_modelo_svc(parametros):
   
-#   model_rf = SVC(C = parametros[0], kernel = parametros[1], degree = parametros[2], gamma = parametros[3])
+  model_rf = SVC(C = parametros[0], kernel = 'rbf', degree = parametros[1], gamma = parametros[2])
   
-#   score = cross_val_score(model_rf, X_train, y_train, cv = 10)
+  score = cross_val_score(model_rf, X_train, y_train, cv = 10)
   
-#   mean_score = np.mean(score)
-  
-#   print(np.mean(score))
+  mean_score = np.mean(score)
 
-#   return -mean_score
+  return -mean_score
 
-# parametros = [(1, 5),
-#               ('rbf', 'poly', 'sigmoid', 'linear'), 
-#               (2,6), 
-#               (0.1, 0.8)]
+parametros = [(1, 5),
+              (2,10), 
+              (0.1, 0.6)]
 
 
-# otimos = gp_minimize(treinar_modelo_svc, parametros, random_state = 0, verbose = 1, n_calls = 30, n_random_starts = 10  )
+otimos = gp_minimize(treinar_modelo_svc, parametros, random_state = 0,  n_calls = 40, n_random_starts = 5  )
 # print(otimos.fun, otimos.x)
+
+model_svc = SVC(C = otimos.x[0], kernel = 'rbf', degree = otimos.x[1], gamma = otimos.x[2])
+
+score = cross_val_score(model_svc, X_train, y_train, cv = 10)
+
+print("SVC Otimo", np.mean(score))
 
 #%% Decision Tree
 
@@ -293,26 +321,35 @@ print("Voting", np.mean(score))
 
 #%% modelo final
 
-model_voting.fit(X_train, y_train)
+def verify_final_model_prediction(model, X_train, y_train, X_test, filename):
 
-y_pred = model_voting.predict(X_train)
+    model.fit(X_train, y_train)
+    # y_pred = model.predict(X_train)
+    score = model.score(X_train, y_train)
+    print("Score de treinamento", score)
+    # mc = confusion_matrix(y_train, y_pred)
+    y_pred =model.predict(X_test)
 
+    submission = pd.DataFrame(test['PassengerId'])
 
-score = model_voting.score(X_train, y_train)
-print(score)
-mc = confusion_matrix(y_train, y_pred)
+    submission['Survived'] = y_pred
+
+    submission.to_csv(f'{filename}.csv', index=False)
+    
+verify_final_model_prediction(model_voting, X_train, y_train, X_test, "voting")
 
 #%% predição nos dados de teste
 
-y_pred =model_voting.predict(X_test)
+# y_pred =model_svc.predict(X_test)
 
-submission = pd.DataFrame(test['PassengerId'])
+# submission = pd.DataFrame(test['PassengerId'])
 
-submission['Survived'] = y_pred
+# submission['Survived'] = y_pred
 
-submission.to_csv('submission_voting.csv', index=False)
+# submission.to_csv('submission_svc.csv', index=False)
 
-
+#Somente svc socre de 0.8473 --> kaggle 0.77751
+#Somente logist regression socre de 0.8327 --> kaggle 0.77751
 
 
 
