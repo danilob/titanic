@@ -35,7 +35,7 @@ print(test.isnull().sum())
 #mapear as colunas
 col = pd.Series(list(train.columns))
 
-X_train = train.drop(['PassengerId','Survived'], axis = 1)
+X_train = train.drop(['PassengerId'], axis = 1)
 
 X_test = test.drop(['PassengerId'], axis = 1)
 
@@ -103,6 +103,21 @@ def criar_features(X):
 
 X_train = criar_features(X_train)
 X_test= criar_features(X_test)
+
+#%% Analise de correlação
+
+import seaborn as sns
+import matplotlib.pyplot as plt
+
+X_train = X_train.drop(['Name','Ticket','Cabin'], axis = 1)
+
+df_dummies = pd.get_dummies(X_train, drop_first=True)
+corr_survived = df_dummies.corr(numeric_only=True)["Survived"].sort_values(ascending=False)
+print(corr_survived)
+
+sns.heatmap(df_dummies.corr(numeric_only=True)[["Survived"]].sort_values(by="Survived", ascending=False),
+            annot=True, cmap="coolwarm")
+plt.show()
 
 #%% Selecionar as features
 
@@ -366,6 +381,11 @@ def verify_final_model_prediction(model, X_train, y_train, X_test, filename):
     submission.to_csv(f'{filename}.csv', index=False)
     
 verify_final_model_prediction(model_voting, X_train, y_train, X_test, "voting")
+verify_final_model_prediction(model_knn, X_train, y_train, X_test, "model_knn")
+verify_final_model_prediction(model_lr, X_train, y_train, X_test, "model_lr")
+verify_final_model_prediction(model_dt, X_train, y_train, X_test, "model_dt")
+verify_final_model_prediction(model_rf, X_train, y_train, X_test, "model_rf")
+verify_final_model_prediction(model_svc, X_train, y_train, X_test, "model_svc")
 
 #%% predição nos dados de teste
 
